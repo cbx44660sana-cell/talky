@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#06c755">
+<link rel="manifest" href="manifest.json">
+<title>TALKY</title>
+<style>
+:root{--green:#06c755;--bg:#f4f7f5;--ink:#17231b;--muted:#718078}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink)}
+button,input,textarea{font:inherit}button{cursor:pointer;border:0;border-radius:14px;padding:10px 13px;background:#e9f7ee;color:#176b38}
+.app{max-width:620px;margin:auto;min-height:100dvh;background:white;display:flex;flex-direction:column}
+header{background:var(--green);color:white;padding:18px 16px;display:flex;align-items:center;justify-content:space-between}
+.brand{font-size:24px;font-weight:850;letter-spacing:.5px}.sub{font-size:12px;opacity:.9}
+main{padding:16px;flex:1}.row{display:flex;align-items:center;gap:10px}.between{justify-content:space-between}
+h2{font-size:17px;margin:4px 0 12px}.muted{color:var(--muted);font-size:12px}
+.contact{display:flex;align-items:center;gap:12px;padding:13px 4px;border-bottom:1px solid #edf1ee;width:100%;background:white;text-align:left;color:var(--ink)}
+.avatar{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:#e4f7eb;font-size:23px;flex:none}
+.contact strong{display:block}.contact small{color:var(--muted)}
+.pill{font-size:11px;background:#e9f7ee;color:#18743c;padding:4px 8px;border-radius:99px}
+.chathead{padding:12px 16px;border-bottom:1px solid #edf1ee;display:flex;align-items:center;gap:10px}
+.chatbody{padding:14px;display:flex;flex-direction:column;gap:10px;overflow:auto;flex:1;min-height:260px;background:#f5f8f6}
+.bubble{max-width:82%;padding:11px 13px;border-radius:17px;background:white;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 2px #0000000a}
+.bubble.me{align-self:flex-end;background:#d9f8df;border-bottom-right-radius:5px}
+.bubble.them{border-bottom-left-radius:5px}.time{font-size:10px;color:#839087;text-align:right;margin-top:4px}
+.composer{padding:10px 12px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #edf1ee;background:white}
+textarea{resize:none;min-height:42px;max-height:100px;border:1px solid #e0e8e2;border-radius:16px;padding:10px;flex:1;outline:none}
+.send{background:var(--green);color:white;font-weight:700}
+.tools{display:flex;gap:7px;margin:8px 0;flex-wrap:wrap}.emoji-panel{display:flex;flex-wrap:wrap;gap:5px;padding:9px;background:#f2f7f3;border-radius:14px;margin-bottom:8px}
+.emoji-panel button{font-size:22px;padding:5px;background:white}.hidden{display:none!important}
+input{border:1px solid #dce7df;border-radius:12px;padding:11px;width:100%;margin:6px 0 12px}
+.modal{position:fixed;inset:0;background:#0006;display:grid;place-items:center;padding:18px}
+.sheet{background:white;border-radius:20px;padding:18px;width:min(100%,440px);max-height:85dvh;overflow:auto}
+footer{padding:12px 16px;text-align:center;color:#839087;font-size:11px}
+</style>
+</head>
+<body>
+<div class="app">
+<header><div><div class="brand">TALKY 💬</div><div class="sub">Your little chat world</div></div><button id="addBtn" style="background:#ffffff30;color:white">＋ 追加</button></header>
+<main id="home">
+<div class="row between"><h2>トーク</h2><span class="pill">この端末に保存</span></div>
+<div id="contactList"></div>
+<p class="muted" style="margin-top:18px">メッセージはこの端末のブラウザ内に保存されるよ。</p>
+</main>
+<section id="chat" class="hidden" style="display:flex;flex-direction:column;flex:1;min-height:0">
+<div class="chathead"><button id="backBtn">‹</button><div class="avatar" id="chatAvatar">🐻</div><div style="flex:1"><strong id="chatName">くま</strong><div class="muted" id="chatStatus">オンライン</div></div><button id="profileBtn">⚙</button></div>
+<div id="messages" class="chatbody"></div>
+<div class="composer">
+<div id="emojiPanel" class="emoji-panel hidden"></div>
+<div class="tools"><button id="emojiBtn">😊 絵文字</button><button id="stickerBtn">🎀 スタンプ</button><button id="replyMode">返信: AI風</button></div>
+<div class="row"><textarea id="messageInput" placeholder="メッセージを入力..."></textarea><button class="send" id="sendBtn">送信</button></div>
+</div>
+</section>
+<footer>※TALKYの試作版。実際のLINEとは接続されません。</footer>
+</div>
+<div id="modal" class="modal hidden"><div class="sheet" id="sheet"></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='talky-v1-data';
+let data=JSON.parse(localStorage.getItem(KEY)||'null')||{contacts:[{id:'c1',name:'くま',avatar:'🐻',messages:[{from:'them',text:'やっほー！TALKYへようこそ 🐻',time:now()}]}]};
+let active=null, replyAI=true;
+function now(){return new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})}
+function save(){localStorage.setItem(KEY,JSON.stringify(data))}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function renderHome(){
+ $('home').classList.remove('hidden');$('chat').classList.add('hidden');
+ $('contactList').innerHTML=data.contacts.map(c=>{let last=c.messages.at(-1);return `<button class="contact" data-id="${c.id}"><span class="avatar">${esc(c.avatar)}</span><span style="flex:1"><strong>${esc(c.name)}</strong><small>${last?esc(last.text):'まだメッセージはありません'}</small></span><span class="muted">${last?last.time:''}</span></button>`}).join('');
+ document.querySelectorAll('.contact').forEach(b=>b.onclick=()=>openChat(b.dataset.id));
+}
+function openChat(id){active=id;$('home').classList.add('hidden');$('chat').classList.remove('hidden');renderChat()}
+function current(){return data.contacts.find(c=>c.id===active)}
+function renderChat(){
+ let c=current();if(!c)return renderHome();
+ $('chatName').textContent=c.name;$('chatAvatar').textContent=c.avatar;
+ $('messages').innerHTML=c.messages.map(m=>`<div class="bubble ${m.from==='me'?'me':'them'}">${esc(m.text)}<div class="time">${m.from==='me'?'既読 · ':''}${m.time}</div></div>`).join('');
+ $('messages').scrollTop=$('messages').scrollHeight;
+}
+function send(text){let c=current();if(!c||!text.trim())return;c.messages.push({from:'me',text:text.trim(),time:now()});save();renderChat();
+ if(replyAI){setTimeout(()=>{let reply=makeReply(text);c.messages.push({from:'them',text:reply,time:now()});save();if(active===c.id)renderChat()},700)}
+}
+function makeReply(t){if(/[?？]/.test(t))return ['そうなんだ！もうちょっと詳しく聞きたい😆','なるほど！それでどうなったの？','いいね！それは気になる！'][Math.floor(Math.random()*3)];
+ if(/こんにちは|やっほ|おはよ/.test(t))return 'やっほー！今日も話そう〜 😊';
+ if(/好き|すき/.test(t))return 'その話いいね！もっと聞かせて〜 💚';
+ return ['わかるかも！🤣','それいいね！','えー！そうなんだ！','なるほどね〜！✨','続きが気になる！'][Math.floor(Math.random()*5)]}
+$('sendBtn').onclick=()=>{send($('messageInput').value);$('messageInput').value=''};
+$('messageInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('sendBtn').click()}});
+$('backBtn').onclick=()=>{active=null;renderHome()};
+$('replyMode').onclick=()=>{replyAI=!replyAI;$('replyMode').textContent=replyAI?'返信: AI風':'返信: OFF'};
+const emojis=['😀','😃','😄','😁','😆','😅','😂','🤣','🥹','😊','😍','🥰','😘','😗','😎','🤔','😴','😭','😡','🥺','😇','🙄','🤗','🤩','😏','👍','👎','👏','🙏','💪','❤️','🧡','💛','💚','💙','💜','💕','💖','💗','✨','⭐','🔥','🎉','🌸','🌷','🍀','🍓','🐱','🐶'];
+function toggleEmoji(){let p=$('emojiPanel');p.classList.toggle('hidden');p.innerHTML=emojis.map(e=>`<button>${e}</button>`).join('');p.querySelectorAll('button').forEach(b=>b.onclick=()=>{$('messageInput').value+=b.textContent;$('messageInput').focus()})}
+$('emojiBtn').onclick=toggleEmoji;
+$('stickerBtn').onclick=()=>{let s=['🐻💚','🌸✨','ありがとう！🙏','おつかれ〜！🎀','🤣🤣🤣'];let p=$('emojiPanel');p.classList.remove('hidden');p.innerHTML=s.map(x=>`<button style="font-size:15px">${x}</button>`).join('');p.querySelectorAll('button').forEach(b=>b.onclick=()=>send(b.textContent))};
+function showModal(html){$('sheet').innerHTML=html;$('modal').classList.remove('hidden')}
+$('modal').onclick=e=>{if(e.target===$('modal'))$('modal').classList.add('hidden')};
+$('addBtn').onclick=()=>{showModal(`<h2>トーク相手を追加</h2><label>名前<input id="newName" placeholder="例：さくら"></label><label>アイコン（絵文字）<input id="newAvatar" value="🐰"></label><button id="createContact" class="send">追加する</button> <button id="cancel">キャンセル</button>`);$('cancel').onclick=()=>$('modal').classList.add('hidden');$('createContact').onclick=()=>{let name=$('newName').value.trim();if(!name)return;data.contacts.push({id:'c'+Date.now(),name,avatar:$('newAvatar').value||'🙂',messages:[{from:'them',text:`${name}だよ！よろしくね！`,time:now()}]});save();$('modal').classList.add('hidden');renderHome()}};
+$('profileBtn').onclick=()=>{let c=current();showModal(`<h2>プロフィール設定</h2><label>名前<input id="editName" value="${esc(c.name)}"></label><label>アイコン（絵文字）<input id="editAvatar" value="${esc(c.avatar)}"></label><button id="saveProfile" class="send">保存</button> <button id="deleteContact">このトークを削除</button>`);$('saveProfile').onclick=()=>{c.name=$('editName').value.trim()||c.name;c.avatar=$('editAvatar').value||c.avatar;save();$('modal').classList.add('hidden');renderChat()};$('deleteContact').onclick=()=>{if(confirm('このトークを削除する？')){data.contacts=data.contacts.filter(x=>x.id!==active);save();active=null;$('modal').classList.add('hidden');renderHome()}}};
+renderHome();
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script>
+</body></html>
